@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Clínica SaludTotal — Sistema de Citas Médicas</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #040d1a;
+    --accent-cyan: #00f5ff;
+    --accent-green: #00ff8c;
+    --accent-pink: #ff2d78;
+    --accent-gold: #ffd700;
+    --accent-purple: #a855f7;
+    --glass: rgba(0,245,255,0.06);
+    --glass-border: rgba(0,245,255,0.18);
+    --text: #e0f7ff;
+    --text-dim: rgba(224,247,255,0.6);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { font-size: 18px; scroll-behavior:smooth; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* ─── PROGRESS BAR ─── */
+  .progress-bar {
+    position:fixed; top:0; left:0; height:4px; z-index:9999;
+    background: linear-gradient(90deg,var(--accent-cyan),var(--accent-green),var(--accent-pink));
+    transition: width 0.4s ease;
+    box-shadow: 0 0 12px var(--accent-cyan);
+  }
+
+  /* ─── NAV DOTS ─── */
+  .nav-dots {
+    position:fixed; right:22px; top:50%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:12px; z-index:9998;
+  }
+  .nav-dot {
+    width:11px; height:11px; border-radius:50%;
+    background:rgba(0,245,255,0.25); border:1.5px solid var(--accent-cyan);
+    cursor:pointer; transition:all 0.3s;
+  }
+  .nav-dot.active { background:var(--accent-cyan); box-shadow:0 0 14px var(--accent-cyan); transform:scale(1.5); }
+  .nav-dot:hover { background:var(--accent-cyan); transform:scale(1.3); }
+
+  /* ─── COUNTER ─── */
+  .slide-counter {
+    position:fixed; bottom:22px; right:30px;
+    font-family:'Orbitron',sans-serif; font-size:0.8rem;
+    color:rgba(0,245,255,0.55); z-index:9998; letter-spacing:2px;
+  }
+
+  /* ─── ARROWS ─── */
+  .nav-arrow {
+    position:fixed; bottom:20px; z-index:9998;
+    background:var(--glass); border:1px solid var(--glass-border);
+    backdrop-filter:blur(10px); color:var(--accent-cyan);
+    padding:10px 20px; cursor:pointer; font-size:1.2rem;
+    border-radius:8px; transition:all 0.3s;
+  }
+  .nav-arrow:hover { background:rgba(0,245,255,0.15); box-shadow:0 0 18px var(--accent-cyan); }
+  .nav-prev { left:20px; }
+  .nav-next { left:86px; }
+
+  /* ─── SLIDE ENGINE ─── */
+  .presentation { width:100vw; height:100vh; overflow:hidden; position:relative; }
+  .slide {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    opacity:0; transform:translateX(80px);
+    transition:all 0.65s cubic-bezier(0.4,0,0.2,1);
+    pointer-events:none; overflow:hidden;
+  }
+  .slide.active { opacity:1; transform:translateX(0); pointer-events:all; }
+  .slide.exit-left { opacity:0; transform:translateX(-80px); }
+
+  /* ─── ANIMATIONS ─── */
+  @keyframes fadeInUp   { from{opacity:0;transform:translateY(50px)}  to{opacity:1;transform:none} }
+  @keyframes fadeInLeft { from{opacity:0;transform:translateX(-50px)} to{opacity:1;transform:none} }
+  @keyframes fadeInRight{ from{opacity:0;transform:translateX(50px)}  to{opacity:1;transform:none} }
+  @keyframes scaleIn    { from{opacity:0;transform:scale(0.7)} to{opacity:1;transform:scale(1)} }
+  @keyframes slideDown  { from{opacity:0;transform:translateY(-30px)} to{opacity:1;transform:none} }
+  @keyframes float      { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-18px)} }
+  @keyframes pulse      { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.7;transform:scale(1.06)} }
+  @keyframes gradShift  { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+  @keyframes spin       { to{transform:rotate(360deg)} }
+  @keyframes scanline   { 0%{transform:translateY(-100%)} 100%{transform:translateY(100vh)} } /* kept for compat */
+  @keyframes floatParticle { 0%{transform:translateY(100vh);opacity:0} 5%{opacity:1} 95%{opacity:1} 100%{transform:translateY(-20px);opacity:0} }
+  @keyframes dash { to { stroke-dashoffset: 0; } }
+
+  .anim { opacity:0; }
+  .anim.show { animation-fill-mode:both; }
+  .fade-up.show   { animation:fadeInUp   0.75s ease forwards; }
+  .fade-left.show { animation:fadeInLeft 0.7s ease forwards; }
+  .fade-right.show{ animation:fadeInRight 0.7s ease forwards; }
+  .scale-in.show  { animation:scaleIn 0.6s cubic-bezier(.34,1.56,.64,1) forwards; }
+  .slide-down.show{ animation:slideDown 0.6s ease forwards; }
+  .d1{animation-delay:.1s} .d2{animation-delay:.2s} .d3{animation-delay:.3s}
+  .d4{animation-delay:.4s} .d5{animation-delay:.5s} .d6{animation-delay:.6s}
+  .d7{animation-delay:.7s} .d8{animation-delay:.8s}
+
+  /* ─── COMMON ─── */
+  .gradient-text {
+    background:linear-gradient(135deg,var(--accent-cyan),var(--accent-green),var(--accent-pink));
+    background-size:200% 200%;
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    background-clip:text;
+    animation:gradShift 4s ease infinite;
+  }
+  .glass-card {
+    background:var(--glass); backdrop-filter:blur(20px);
+    border:1px solid var(--glass-border); border-radius:16px; padding:24px;
+  }
+  .particles { position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:0; }
+  .particles span {
+    position:absolute; bottom:-20px;
+    width:var(--s,6px); height:var(--s,6px);
+    background:var(--c,var(--accent-cyan)); border-radius:50%; opacity:0;
+    animation:floatParticle var(--d,15s) linear var(--delay,0s) infinite;
+    left:var(--x,50%);
+  }
+  .slide-content { position:relative; z-index:2; width:100%; max-width:1300px; padding:0 44px; }
+  .slide-bg { position:absolute; inset:0; z-index:0; background:var(--bg-deep); }
+  .section-tag {
+    display:inline-block; font-family:'Orbitron',sans-serif; font-size:0.78rem;
+    letter-spacing:4px; text-transform:uppercase; color:var(--accent-cyan);
+    padding:7px 18px; border:1px solid rgba(0,245,255,0.3); border-radius:20px;
+    margin-bottom:14px; background:rgba(0,245,255,0.05);
+  }
+  .slide-title {
+    font-family:'Orbitron',sans-serif; font-size:4rem; font-weight:900;
+    line-height:1.05; margin-bottom:10px;
+  }
+  .slide-subtitle {
+    font-size:1.35rem; color:var(--text-dim);
+    margin-bottom:26px; font-weight:300; letter-spacing:0.3px;
+  }
+  /* ─── DATA HIGHWAY ─── */
+  @keyframes driftRight {
+    0%   { transform:translateX(-140px); opacity:0; }
+    4%   { opacity:1; }
+    94%  { opacity:1; }
+    100% { transform:translateX(calc(100vw + 140px)); opacity:0; }
+  }
+  @keyframes driftLeft {
+    0%   { transform:translateX(calc(100vw + 140px)); opacity:0; }
+    4%   { opacity:0.75; }
+    94%  { opacity:0.75; }
+    100% { transform:translateX(-140px); opacity:0; }
+  }
+  @keyframes pulseGlow {
+    0%,100% { box-shadow:0 0 6px var(--c,var(--accent-cyan)); }
+    50%     { box-shadow:0 0 18px var(--c,var(--accent-cyan)),0 0 30px var(--c,var(--accent-cyan)); }
+  }
+  .data-highway {
+    position:fixed; bottom:72px; left:0; right:0; height:48px;
+    pointer-events:none; z-index:9996; overflow:hidden;
+  }
+  .data-highway::before {
+    content:'';
+    position:absolute; top:50%; left:0; right:0; height:1px;
+    background:linear-gradient(90deg,transparent 0%,rgba(0,245,255,0.08) 20%,rgba(0,245,255,0.12) 50%,rgba(0,245,255,0.08) 80%,transparent 100%);
+    transform:translateY(-50%);
+  }
+  /* each traveler uses its own explicit top, no shared centering */
+  .traveler {
+    position:absolute;
+    animation:driftRight var(--dur,14s) linear var(--delay,0s) infinite;
+    opacity:0; user-select:none; white-space:nowrap;
+  }
+  .traveler.rev { animation-name:driftLeft; }
+  .traveler-icon {
+    font-size:var(--fs,1.4rem);
+    filter:drop-shadow(0 0 6px var(--gc,#00f5ff));
+    display:block; line-height:1;
+  }
+  .traveler-orb {
+    width:var(--ow,10px); height:var(--ow,10px); border-radius:50%;
+    background:var(--c,var(--accent-cyan));
+    animation:driftRight var(--dur,14s) linear var(--delay,0s) infinite,
+              pulseGlow 2s ease-in-out var(--delay,0s) infinite;
+    opacity:0; display:block;
+  }
+  .traveler-orb.rev { animation-name:driftLeft, pulseGlow; }
+  .traveler-label {
+    font-family:'Orbitron',sans-serif; font-size:var(--fs,0.62rem);
+    color:var(--gc,rgba(0,245,255,0.6)); letter-spacing:2px;
+    text-shadow:0 0 8px var(--gc,rgba(0,245,255,0.4));
+    display:block; line-height:1;
+  }
+  /* lane dividers (subtle) */
+  .data-highway::after {
+    content:'';
+    position:absolute; left:0; right:0; top:50%; height:1px;
+    background:linear-gradient(90deg,transparent,rgba(0,245,255,0.04) 30%,rgba(0,245,255,0.06) 50%,rgba(0,245,255,0.04) 70%,transparent);
+  }
+  /* second highway strip near top */
+  .data-highway-top {
+    position:fixed; top:28px; left:0; right:0; height:24px;
+    pointer-events:none; z-index:9996; overflow:hidden;
+  }
+
+  /* ═══════════════════════════════
+     SLIDE 1 — HERO
+  ═══════════════════════════════ */
+  #slide-1 .slide-bg {
+    background:radial-gradient(ellipse at 20% 50%,#0a2040 0%,transparent 60%),
+               radial-gradient(ellipse at 80% 20%,#001a30 0%,transparent 50%),
+               linear-gradient(135deg,#020a15,#040d1a);
+  }
+  .hero-grid { display:grid; grid-template-columns:1.1fr 0.9fr; gap:48px; align-items:center; }
+  .hero-badge {
+    display:inline-flex; align-items:center; gap:10px;
+    background:rgba(0,245,255,0.08); border:1px solid rgba(0,245,255,0.28);
+    padding:8px 20px; border-radius:30px; margin-bottom:22px;
+    font-size:0.82rem; letter-spacing:3px; color:var(--accent-cyan);
+    font-family:'Orbitron',sans-serif;
+  }
+  .hero-badge::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--accent-green); animation:pulse 2s infinite; }
+  .hero-title { font-family:'Orbitron',sans-serif; font-size:6.5rem; font-weight:900; line-height:.95; margin-bottom:10px; }
+  .hero-subtitle { font-family:'Playfair Display',serif; font-style:italic; font-size:2rem; color:rgba(224,247,255,0.5); margin-bottom:28px; }
+  .hero-meta { display:flex; flex-direction:column; gap:10px; margin-bottom:30px; }
+  .hero-meta-item { display:flex; align-items:center; gap:14px; font-size:1.05rem; color:rgba(224,247,255,0.75); }
+  .hero-meta-item span:first-child { color:var(--accent-cyan); font-family:'Orbitron',sans-serif; font-size:0.72rem; letter-spacing:2px; min-width:90px; }
+  .hero-stats { display:flex; gap:18px; }
+  .hero-stat {
+    text-align:center; background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:14px; padding:16px 22px; transition:all 0.3s;
+  }
+  .hero-stat:hover { background:rgba(0,245,255,0.1); transform:translateY(-5px); box-shadow:0 12px 32px rgba(0,245,255,0.2); }
+  .hero-stat-num { font-family:'Orbitron',sans-serif; font-size:2.4rem; font-weight:900; color:var(--accent-cyan); }
+  .hero-stat-label { font-size:0.8rem; color:var(--text-dim); margin-top:3px; }
+  /* DB Pulse visual */
+  .db-visual { position:relative; display:flex; align-items:center; justify-content:center; height:480px; }
+  .db-ring { position:absolute; top:50%; left:50%; border-radius:50%; border:1px solid; animation:spin linear infinite; }
+  .db-ring-1 { width:380px; height:380px; margin:-190px 0 0 -190px; border-color:rgba(0,245,255,0.2); animation-duration:18s; }
+  .db-ring-2 { width:430px; height:430px; margin:-215px 0 0 -215px; border-color:rgba(0,255,140,0.12); animation-duration:28s; animation-direction:reverse; }
+  .db-ring-3 { width:480px; height:480px; margin:-240px 0 0 -240px; border-color:rgba(168,85,247,0.08); animation-duration:42s; }
+  .db-gif-circle {
+    width:340px; height:340px; border-radius:50%; overflow:hidden;
+    border:2px solid rgba(0,245,255,0.3);
+    box-shadow:0 0 50px rgba(0,245,255,0.25),0 0 100px rgba(0,245,255,0.1);
+    animation:float 6s ease-in-out infinite;
+  }
+  .db-gif-circle img { width:100%; height:100%; object-fit:cover; }
+
+  /* ═══════════════════════════════
+     SLIDE 2 — PROYECTO
+  ═══════════════════════════════ */
+  #slide-2 .slide-bg {
+    background:radial-gradient(ellipse at 70% 30%,rgba(0,255,140,0.08) 0%,transparent 60%),
+               linear-gradient(180deg,#040d1a,#051220);
+  }
+  .overview-grid { display:grid; grid-template-columns:1fr 1.2fr; gap:44px; align-items:center; }
+  .overview-gif { border-radius:20px; overflow:hidden; height:320px; position:relative; }
+  .overview-gif img { width:100%; height:100%; object-fit:cover; border-radius:20px; }
+  .overview-gif::after { content:''; position:absolute; inset:0; background:linear-gradient(135deg,rgba(0,245,255,0.12),transparent); border:1px solid var(--glass-border); border-radius:20px; }
+  .problem-cards { display:flex; flex-direction:column; gap:13px; }
+  .problem-card {
+    background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:14px; padding:18px 22px;
+    display:flex; align-items:flex-start; gap:18px;
+    cursor:pointer; transition:all 0.3s;
+  }
+  .problem-card:hover { background:rgba(0,245,255,0.1); transform:translateX(7px); border-color:var(--accent-cyan); }
+  .problem-icon { font-size:2rem; flex-shrink:0; }
+  .problem-title { font-size:1.05rem; font-weight:600; color:var(--accent-cyan); margin-bottom:5px; }
+  .problem-desc { font-size:0.95rem; color:var(--text-dim); line-height:1.55; }
+
+  /* ═══════════════════════════════
+     SLIDE 3 — 12 TABLAS
+  ═══════════════════════════════ */
+  #slide-3 .slide-bg {
+    background:radial-gradient(ellipse at 30% 60%,rgba(168,85,247,0.1) 0%,transparent 55%),
+               linear-gradient(135deg,#040d1a,#06101d);
+  }
+  .tables-layout { display:grid; grid-template-columns:1fr 1.7fr; gap:36px; align-items:start; }
+  .tables-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .table-pill {
+    background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:9px; padding:11px 16px;
+    font-size:0.95rem; font-family:'Space Grotesk',sans-serif;
+    cursor:pointer; transition:all 0.3s;
+    display:flex; align-items:center; gap:9px;
+  }
+  .table-pill:hover,.table-pill.selected { background:rgba(0,245,255,0.15); border-color:var(--accent-cyan); transform:scale(1.03); box-shadow:0 0 14px rgba(0,245,255,0.2); }
+  .table-pill .dot { width:7px; height:7px; border-radius:50%; background:var(--accent-cyan); flex-shrink:0; }
+  .table-detail-panel {
+    background:rgba(0,0,10,0.65); border:1px solid rgba(0,245,255,0.22);
+    border-radius:16px; padding:26px; min-height:320px; backdrop-filter:blur(20px);
+  }
+  .table-detail-name { font-family:'Orbitron',sans-serif; font-size:1.4rem; color:var(--accent-cyan); margin-bottom:9px; display:flex; align-items:center; gap:10px; }
+  .table-detail-desc { font-size:1rem; color:var(--text-dim); margin-bottom:16px; line-height:1.6; }
+  .field-list { display:flex; flex-direction:column; gap:7px; }
+  .field-item {
+    display:flex; align-items:center; gap:11px; font-size:0.95rem;
+    padding:9px 13px; border-radius:8px;
+    background:rgba(0,245,255,0.04); border:1px solid rgba(0,245,255,0.08);
+  }
+  .field-item.pk { border-color:rgba(255,215,0,0.3); background:rgba(255,215,0,0.06); }
+  .field-item.fk { border-color:rgba(0,255,140,0.3); background:rgba(0,255,140,0.06); }
+  .field-badge { font-size:0.62rem; padding:2px 6px; border-radius:4px; font-weight:700; font-family:'Orbitron',sans-serif; letter-spacing:1px; flex-shrink:0; }
+  .field-badge.pk { background:rgba(255,215,0,0.2); color:var(--accent-gold); }
+  .field-badge.fk { background:rgba(0,255,140,0.2); color:var(--accent-green); }
+  .field-type { color:rgba(0,245,255,0.5); font-size:0.8rem; margin-left:auto; }
+
+  /* ═══════════════════════════════
+     SLIDE 4 — DER (SVG)
+  ═══════════════════════════════ */
+  #slide-4 .slide-bg {
+    background:radial-gradient(ellipse at 50% 50%,rgba(0,245,255,0.05) 0%,transparent 70%),
+               linear-gradient(135deg,#030b18,#050f20);
+  }
+  .der-layout { display:grid; grid-template-columns:1.6fr 1fr; gap:36px; align-items:start; }
+  .der-svg-wrap {
+    background:rgba(0,0,15,0.5); border:1px solid rgba(0,245,255,0.15);
+    border-radius:16px; padding:12px; overflow:hidden;
+  }
+  .der-svg-wrap svg { width:100%; height:auto; display:block; }
+  .der-info { display:flex; flex-direction:column; gap:10px; }
+  .rel-card {
+    background:var(--glass); border:1px solid var(--glass-border);
+    border-radius:12px; padding:14px 18px; cursor:pointer; transition:all 0.3s;
+  }
+  .rel-card:hover { border-color:var(--accent-cyan); background:rgba(0,245,255,0.08); transform:translateX(4px); }
+  .rel-name { font-size:1rem; font-weight:600; color:var(--accent-cyan); margin-bottom:4px; }
+  .rel-desc { font-size:0.9rem; color:var(--text-dim); line-height:1.5; }
+  .rel-card-pill { font-family:'Orbitron',sans-serif; font-size:0.68rem; color:var(--accent-gold); margin-top:5px; }
+
+  /* ═══════════════════════════════
+     SLIDE 5 — NORMALIZACIÓN
+  ═══════════════════════════════ */
+  #slide-5 .slide-bg {
+    background:radial-gradient(ellipse at 20% 80%,rgba(255,45,120,0.08) 0%,transparent 55%),
+               radial-gradient(ellipse at 80% 20%,rgba(0,255,140,0.06) 0%,transparent 50%),
+               linear-gradient(135deg,#040d1a,#060f1e);
+  }
+  .norm-grid { display:grid; grid-template-columns:1fr 1.1fr; gap:40px; align-items:center; }
+  .norm-steps { display:flex; flex-direction:column; gap:0; }
+  .norm-step { position:relative; padding:18px 0 18px 40px; }
+  .norm-step::before { content:''; position:absolute; left:10px; top:0; bottom:0; width:2px; background:linear-gradient(180deg,var(--accent-cyan),var(--accent-purple)); }
+  .norm-step:last-child::before { height:50%; bottom:auto; }
+  .norm-dot {
+    position:absolute; left:2px; top:50%; transform:translateY(-50%);
+    width:20px; height:20px; border-radius:50%;
+    border:2px solid; display:flex; align-items:center; justify-content:center;
+    font-size:0.6rem; font-weight:900; font-family:'Orbitron',sans-serif; background:var(--bg-deep);
+  }
+  .norm-step.fn1 .norm-dot { border-color:var(--accent-cyan); color:var(--accent-cyan); }
+  .norm-step.fn2 .norm-dot { border-color:var(--accent-green); color:var(--accent-green); }
+  .norm-step.fn3 .norm-dot { border-color:var(--accent-pink); color:var(--accent-pink); }
+  .norm-step-title { font-size:1.15rem; font-weight:700; margin-bottom:5px; }
+  .norm-step.fn1 .norm-step-title { color:var(--accent-cyan); }
+  .norm-step.fn2 .norm-step-title { color:var(--accent-green); }
+  .norm-step.fn3 .norm-step-title { color:var(--accent-pink); }
+  .norm-step-desc { font-size:1rem; color:var(--text-dim); line-height:1.55; }
+  .cargo-highlight {
+    background:linear-gradient(135deg,rgba(255,45,120,0.15),rgba(255,45,120,0.05));
+    border:1px solid rgba(255,45,120,0.4); border-radius:16px; padding:26px;
+    position:relative; overflow:hidden;
+  }
+  .cargo-highlight::before {
+    content:'⚡ CORRECCIÓN DEL PROFESOR';
+    position:absolute; top:13px; right:14px;
+    font-family:'Orbitron',sans-serif; font-size:0.58rem;
+    color:var(--accent-pink); letter-spacing:2px;
+    background:rgba(255,45,120,0.15); padding:4px 9px; border-radius:4px;
+  }
+  .cargo-title { font-family:'Orbitron',sans-serif; font-size:1.2rem; color:var(--accent-pink); margin-bottom:14px; }
+  .cargo-ba { display:grid; grid-template-columns:1fr auto 1fr; gap:14px; align-items:center; margin-bottom:16px; }
+  .cargo-before,.cargo-after { background:rgba(0,0,0,0.45); border-radius:10px; padding:13px; font-size:0.88rem; font-family:'Space Grotesk',sans-serif; line-height:1.9; }
+  .cargo-before { border:1px solid rgba(255,100,100,0.3); }
+  .cargo-after  { border:1px solid rgba(0,255,140,0.3); }
+  .cargo-label  { font-size:0.65rem; margin-bottom:7px; }
+  .cargo-before .cargo-label { color:rgba(255,100,100,0.7); }
+  .cargo-after  .cargo-label { color:var(--accent-green); }
+  .cargo-arrow  { font-size:1.8rem; color:var(--accent-gold); }
+  .cargo-before span { color:rgba(255,120,120,0.9); }
+  .cargo-after  span { color:var(--accent-green); }
+  .cargo-reason { font-size:0.95rem; color:var(--text-dim); line-height:1.65; }
+  .cargo-reason strong { color:var(--accent-pink); }
+
+  /* ═══════════════════════════════
+     SLIDE 6 — MODELO RELACIONAL
+  ═══════════════════════════════ */
+  #slide-6 .slide-bg { background:radial-gradient(ellipse at 60% 40%,rgba(0,245,255,0.06) 0%,transparent 60%),linear-gradient(160deg,#030c1a,#050e1c); }
+  .modelo-layout { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .modelo-col { display:flex; flex-direction:column; gap:9px; }
+  .modelo-table { background:rgba(0,8,20,0.8); border:1px solid rgba(0,245,255,0.12); border-radius:11px; overflow:hidden; transition:all 0.3s; cursor:pointer; }
+  .modelo-table:hover { border-color:rgba(0,245,255,0.4); box-shadow:0 0 22px rgba(0,245,255,0.1); transform:scale(1.01); }
+  .modelo-table-header { background:rgba(0,245,255,0.08); padding:9px 16px; font-family:'Orbitron',sans-serif; font-size:0.82rem; color:var(--accent-cyan); letter-spacing:1px; border-bottom:1px solid rgba(0,245,255,0.1); }
+  .modelo-table-body { padding:9px 16px; font-size:0.88rem; line-height:1.85; }
+  .pk-field { color:var(--accent-gold); } .fk-field { color:var(--accent-green); } .nf-field { color:var(--text-dim); }
+
+  /* ═══════════════════════════════
+     SLIDE 7 — STORED PROCEDURES
+  ═══════════════════════════════ */
+  #slide-7 .slide-bg { background:radial-gradient(ellipse at 40% 60%,rgba(168,85,247,0.1) 0%,transparent 55%),linear-gradient(135deg,#040c1a,#060f1e); }
+  .sp-layout { display:grid; grid-template-columns:1fr 1.1fr; gap:32px; align-items:start; }
+  .sp-list { display:flex; flex-direction:column; gap:7px; max-height:72vh; overflow-y:auto; padding-right:4px; }
+  .sp-list::-webkit-scrollbar { width:4px; } .sp-list::-webkit-scrollbar-track { background:transparent; } .sp-list::-webkit-scrollbar-thumb { background:rgba(0,245,255,0.2); border-radius:2px; }
+  .sp-item { background:var(--glass); border:1px solid var(--glass-border); border-radius:11px; padding:13px 17px; cursor:pointer; transition:all 0.3s; display:flex; align-items:flex-start; gap:13px; }
+  .sp-item:hover,.sp-item.active { background:rgba(168,85,247,0.13); border-color:var(--accent-purple); transform:translateX(4px); }
+  .sp-num { font-family:'Orbitron',sans-serif; font-size:0.82rem; color:var(--accent-purple); flex-shrink:0; width:24px; padding-top:2px; }
+  .sp-name  { font-size:1rem; color:rgba(224,247,255,0.85); font-weight:600; }
+  .sp-action{ font-size:0.85rem; color:var(--text-dim); margin-top:2px; }
+  .sp-detail { background:rgba(0,0,15,0.8); border:1px solid rgba(168,85,247,0.3); border-radius:16px; padding:26px; backdrop-filter:blur(20px); }
+  .sp-detail-title { font-family:'Orbitron',sans-serif; font-size:1.2rem; color:var(--accent-purple); margin-bottom:8px; }
+  .sp-detail-desc { font-size:1rem; color:var(--text-dim); line-height:1.65; }
+  .sp-detail-code { background:rgba(0,0,0,0.55); border-radius:10px; padding:17px; font-family:'Space Grotesk',monospace; font-size:0.92rem; color:var(--accent-green); line-height:1.85; margin-top:14px; border:1px solid rgba(0,255,140,0.12); white-space:pre-wrap; }
+
+  /* ═══════════════════════════════
+     SLIDE 8 — FUNCIONES
+  ═══════════════════════════════ */
+  #slide-8 .slide-bg { background:radial-gradient(ellipse at 70% 30%,rgba(255,215,0,0.07) 0%,transparent 55%),linear-gradient(135deg,#040d1a,#061020); }
+  .fn-cards { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; }
+  .fn-card { background:var(--glass); border:1px solid var(--glass-border); border-radius:14px; padding:22px 16px; text-align:center; cursor:pointer; transition:all 0.4s; position:relative; overflow:hidden; }
+  .fn-card::before { content:''; position:absolute; bottom:0; left:0; right:0; height:2px; background:linear-gradient(90deg,var(--accent-gold),var(--accent-cyan)); transform:scaleX(0); transition:transform 0.3s; transform-origin:left; }
+  .fn-card:hover { background:rgba(255,215,0,0.09); border-color:var(--accent-gold); transform:translateY(-7px); box-shadow:0 12px 32px rgba(255,215,0,0.15); }
+  .fn-card:hover::before { transform:scaleX(1); }
+  .fn-icon { font-size:2.5rem; margin-bottom:13px; }
+  .fn-name { font-family:'Orbitron',sans-serif; font-size:0.72rem; color:var(--accent-gold); letter-spacing:1px; margin-bottom:9px; }
+  .fn-desc { font-size:0.9rem; color:var(--text-dim); line-height:1.55; }
+  .fn-code-block { margin-top:22px; display:grid; grid-template-columns:1fr 2fr; gap:22px; align-items:center; }
+  .fn-gif-box { border-radius:14px; overflow:hidden; height:170px; }
+  .fn-gif-box img { width:100%; height:100%; object-fit:cover; }
+  .fn-code { background:rgba(0,0,0,0.55); border:1px solid rgba(0,255,140,0.15); border-radius:14px; padding:18px; font-family:'Space Grotesk',monospace; font-size:0.92rem; color:var(--accent-green); line-height:1.85; white-space:pre; }
+
+  /* ═══════════════════════════════
+     SLIDE 9 — VISTAS
+  ═══════════════════════════════ */
+  #slide-9 .slide-bg { background:radial-gradient(ellipse at 50% 20%,rgba(0,245,255,0.07) 0%,transparent 55%),linear-gradient(160deg,#040c1a,#050f1c); }
+  .vistas-layout { display:grid; grid-template-columns:1.3fr 1fr; gap:40px; align-items:center; }
+  .vista-cards { display:flex; flex-direction:column; gap:11px; }
+  .vista-card { background:var(--glass); border:1px solid var(--glass-border); border-radius:13px; overflow:hidden; cursor:pointer; transition:all 0.3s; }
+  .vista-card:hover { border-color:var(--accent-cyan); transform:scale(1.01); }
+  .vista-card-header { background:rgba(0,245,255,0.07); padding:11px 18px; display:flex; align-items:center; gap:11px; font-size:1rem; font-weight:600; }
+  .vista-prefix { color:var(--accent-cyan); font-family:'Orbitron',sans-serif; font-size:0.82rem; }
+  .vista-card-body { padding:11px 18px; font-size:0.92rem; color:var(--text-dim); line-height:1.55; }
+  .vistas-right { text-align:center; }
+  /* CSS animated database visual instead of GIF */
+  .db-anim-box {
+    width:100%; height:240px; border-radius:18px; overflow:hidden;
+    background:rgba(0,0,15,0.8); border:1px solid rgba(0,245,255,0.2);
+    display:flex; align-items:center; justify-content:center;
+    margin-bottom:18px; position:relative;
+  }
+  .db-anim-inner { font-size:5rem; animation:pulse 2s ease-in-out infinite; }
+  .db-anim-rings { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; }
+  .db-anim-rings span {
+    position:absolute; border-radius:50%; border:1px solid rgba(0,245,255,0.15);
+    animation:spin linear infinite;
+  }
+  .vistas-features { background:var(--glass); border:1px solid var(--glass-border); border-radius:14px; padding:20px; display:flex; flex-direction:column; gap:11px; }
+  .vista-feature { display:flex; align-items:center; gap:12px; font-size:1rem; }
+  .vista-feature-dot { width:9px; height:9px; border-radius:50%; background:var(--accent-cyan); flex-shrink:0; }
+
+  /* ═══════════════════════════════
+     SLIDE 10 — TRIGGERS
+  ═══════════════════════════════ */
+  #slide-10 .slide-bg { background:radial-gradient(ellipse at 30% 70%,rgba(255,45,120,0.1) 0%,transparent 55%),linear-gradient(135deg,#040c1a,#060f1c); }
+  .trigger-layout { display:grid; grid-template-columns:1fr 1fr; gap:36px; align-items:start; }
+  .trigger-timeline { position:relative; padding-left:32px; }
+  .trigger-timeline::before { content:''; position:absolute; left:10px; top:0; bottom:0; width:2px; background:linear-gradient(180deg,var(--accent-pink),transparent); }
+  .trigger-item { position:relative; margin-bottom:18px; cursor:pointer; background:var(--glass); border:1px solid var(--glass-border); border-radius:12px; padding:16px 20px; transition:all 0.3s; }
+  .trigger-item:hover { background:rgba(255,45,120,0.09); border-color:var(--accent-pink); transform:translateX(5px); }
+  .trigger-item::before { content:''; position:absolute; left:-28px; top:50%; transform:translateY(-50%); width:16px; height:16px; border-radius:50%; background:var(--accent-pink); border:2px solid var(--bg-deep); box-shadow:0 0 12px var(--accent-pink); }
+  .trigger-name { font-family:'Orbitron',sans-serif; font-size:0.88rem; color:var(--accent-pink); margin-bottom:5px; }
+  .trigger-desc { font-size:0.95rem; color:rgba(224,247,255,0.68); line-height:1.55; }
+  .trigger-event { display:inline-block; font-size:0.68rem; padding:3px 9px; border-radius:4px; background:rgba(255,45,120,0.15); color:var(--accent-pink); font-family:'Orbitron',sans-serif; letter-spacing:1px; margin-top:7px; }
+  .trigger-right { text-align:center; }
+  .trigger-gif { width:100%; height:260px; border-radius:20px; overflow:hidden; margin-bottom:18px; }
+  .trigger-gif img { width:100%; height:100%; object-fit:cover; }
+  .trigger-stats { display:flex; flex-direction:column; gap:11px; }
+  .trigger-stat-row { display:flex; align-items:center; gap:14px; background:var(--glass); border:1px solid var(--glass-border); border-radius:11px; padding:14px 18px; }
+  .trigger-stat-icon { font-size:1.5rem; }
+  .trigger-stat-text { font-size:0.98rem; }
+  .trigger-stat-text strong { color:var(--accent-pink); display:block; font-size:1rem; }
+
+  /* ═══════════════════════════════
+     SLIDE 11 — CONCLUSIÓN
+  ═══════════════════════════════ */
+  #slide-11 .slide-bg {
+    background:radial-gradient(ellipse at 50% 50%,rgba(0,245,255,0.08) 0%,transparent 65%),
+               radial-gradient(ellipse at 20% 80%,rgba(0,255,140,0.06) 0%,transparent 50%),
+               linear-gradient(135deg,#030b17,#040d1a);
+  }
+  .conclusion-wrap { text-align:center; max-width:900px; margin:0 auto; }
+  .conclusion-gif { width:180px; height:130px; border-radius:16px; overflow:hidden; margin:0 auto 16px; }
+  .conclusion-gif img { width:100%; height:100%; object-fit:cover; }
+  .conclusion-title { font-family:'Orbitron',sans-serif; font-size:3.8rem; font-weight:900; margin-bottom:10px; }
+  .conclusion-sub { font-family:'Playfair Display',serif; font-size:1.5rem; font-style:italic; color:var(--text-dim); margin-bottom:28px; }
+  .c-stats { display:flex; justify-content:center; gap:16px; margin-bottom:28px; flex-wrap:wrap; }
+  .c-stat { background:var(--glass); border:1px solid var(--glass-border); border-radius:14px; padding:20px 26px; min-width:120px; text-align:center; transition:all 0.3s; }
+  .c-stat:hover { transform:translateY(-6px); box-shadow:0 12px 32px rgba(0,245,255,0.2); }
+  .c-num { font-family:'Orbitron',sans-serif; font-size:2.6rem; font-weight:900; }
+  .c-stat:nth-child(1) .c-num{color:var(--accent-cyan)} .c-stat:nth-child(2) .c-num{color:var(--accent-green)} .c-stat:nth-child(3) .c-num{color:var(--accent-pink)} .c-stat:nth-child(4) .c-num{color:var(--accent-gold)} .c-stat:nth-child(5) .c-num{color:var(--accent-purple)}
+  .c-label { font-size:0.85rem; color:var(--text-dim); margin-top:4px; }
+  .c-team { background:var(--glass); border:1px solid var(--glass-border); border-radius:16px; padding:22px 28px; display:inline-flex; gap:24px; align-items:center; }
+  .c-team-logo { font-size:3.2rem; }
+  .c-team-info { text-align:left; }
+  .c-team-name { font-family:'Orbitron',sans-serif; font-size:1rem; color:var(--accent-cyan); margin-bottom:5px; }
+  .c-team-detail { font-size:0.95rem; color:var(--text-dim); line-height:1.65; }
+</style>
+</head>
+<body>
+
+<div class="progress-bar" id="progressBar" style="width:9.09%"></div>
+
+<div class="nav-dots" id="navDots">
+  <div class="nav-dot active" onclick="goToSlide(0)" title="Inicio"></div>
+  <div class="nav-dot" onclick="goToSlide(1)" title="El Proyecto"></div>
+  <div class="nav-dot" onclick="goToSlide(2)" title="12 Tablas"></div>
+  <div class="nav-dot" onclick="goToSlide(3)" title="DER"></div>
+  <div class="nav-dot" onclick="goToSlide(4)" title="3FN"></div>
+  <div class="nav-dot" onclick="goToSlide(5)" title="Modelo Relacional"></div>
+  <div class="nav-dot" onclick="goToSlide(6)" title="Stored Procedures"></div>
+  <div class="nav-dot" onclick="goToSlide(7)" title="Funciones"></div>
+  <div class="nav-dot" onclick="goToSlide(8)" title="Vistas"></div>
+  <div class="nav-dot" onclick="goToSlide(9)" title="Triggers"></div>
+  <div class="nav-dot" onclick="goToSlide(10)" title="Conclusión"></div>
+</div>
+
+<div class="slide-counter" id="slideCounter">1 / 11</div>
+<button class="nav-arrow nav-prev" onclick="goToSlide(currentSlide-1)">←</button>
+<button class="nav-arrow nav-next" onclick="goToSlide(currentSlide+1)">→</button>
+
+<!-- ══════════════════════════════════════════
+     DATA HIGHWAY  —  4 carriles separados
+     Cada carril = top fijo + delays escalonados
+     para que los elementos NO se solapan nunca.
+
+     CARRIL 1 (top:6px)  → derecha, iconos DB
+     CARRIL 2 (top:22px) → derecha, SQL keywords
+     CARRIL 3 (top:38px) ← izquierda, keywords + iconos
+     CARRIL 4 (top:54px) → derecha, orbs brillantes
+═══════════════════════════════════════════ -->
+<div class="data-highway">
+
+  <!-- ── CARRIL 1 (top:6px) — Iconos DB → derecha
+       dur:24s ÷ 3 elementos = 8s entre cada uno ── -->
+  <div class="traveler" style="top:6px;--dur:24s;--delay:0s">
+    <span class="traveler-icon" style="--gc:#00f5ff">🗄️</span>
+  </div>
+  <div class="traveler" style="top:6px;--dur:24s;--delay:-8s">
+    <span class="traveler-icon" style="--gc:#00ff8c">💾</span>
+  </div>
+  <div class="traveler" style="top:6px;--dur:24s;--delay:-16s">
+    <span class="traveler-icon" style="--gc:#ffd700">🔑</span>
+  </div>
+
+  <!-- ── CARRIL 2 (top:22px) — SQL keywords → derecha
+       dur:30s ÷ 3 elementos = 10s entre cada uno ── -->
+  <div class="traveler" style="top:22px;--dur:30s;--delay:0s">
+    <span class="traveler-label" style="--gc:rgba(0,245,255,0.55)">SELECT</span>
+  </div>
+  <div class="traveler" style="top:22px;--dur:30s;--delay:-10s">
+    <span class="traveler-label" style="--gc:rgba(0,255,140,0.55)">JOIN</span>
+  </div>
+  <div class="traveler" style="top:22px;--dur:30s;--delay:-20s">
+    <span class="traveler-label" style="--gc:rgba(255,215,0,0.5)">WHERE</span>
+  </div>
+
+  <!-- ── CARRIL 3 (top:38px) — Iconos + keywords ← izquierda
+       dur:26s ÷ 3 = ~8.6s entre cada uno ── -->
+  <div class="traveler rev" style="top:38px;--dur:26s;--delay:0s">
+    <span class="traveler-icon" style="--gc:#a855f7;--fs:1.2rem">🔍</span>
+  </div>
+  <div class="traveler rev" style="top:38px;--dur:26s;--delay:-9s">
+    <span class="traveler-label" style="--gc:rgba(255,45,120,0.55)">TRIGGER</span>
+  </div>
+  <div class="traveler rev" style="top:38px;--dur:26s;--delay:-18s">
+    <span class="traveler-label" style="--gc:rgba(168,85,247,0.55)">PRIMARY KEY</span>
+  </div>
+
+  <!-- ── CARRIL 4 (top:54px) — Orbs → derecha
+       dur:16s ÷ 4 elementos = 4s entre cada uno ── -->
+  <div class="traveler-orb" style="top:54px;--dur:16s;--delay:0s;--ow:8px;--c:#00f5ff"></div>
+  <div class="traveler-orb" style="top:54px;--dur:16s;--delay:-4s;--ow:6px;--c:#00ff8c"></div>
+  <div class="traveler-orb" style="top:54px;--dur:16s;--delay:-8s;--ow:9px;--c:#a855f7"></div>
+  <div class="traveler-orb" style="top:54px;--dur:16s;--delay:-12s;--ow:7px;--c:#ffd700"></div>
+
+</div>
+
+<!-- ══ HIGHWAY SUPERIOR — carril único muy sutil ══ -->
+<div class="data-highway-top">
+  <!-- dur:40s ÷ 3 = ~13s entre cada uno -->
+  <div class="traveler" style="top:8px;--dur:40s;--delay:0s">
+    <span class="traveler-label" style="--gc:rgba(0,245,255,0.22);--fs:0.52rem">STORED PROCEDURE</span>
+  </div>
+  <div class="traveler rev" style="top:8px;--dur:40s;--delay:-13s">
+    <span class="traveler-label" style="--gc:rgba(0,255,140,0.2);--fs:0.52rem">NORMALIZACIÓN</span>
+  </div>
+  <div class="traveler" style="top:8px;--dur:40s;--delay:-26s">
+    <span class="traveler-label" style="--gc:rgba(168,85,247,0.2);--fs:0.52rem">FOREIGN KEY</span>
+  </div>
+</div>
+
+<div class="presentation">
+
+<!-- ══════════════ SLIDE 1: HERO ══════════════ -->
+<section class="slide active" id="slide-1">
+  <div class="slide-bg"></div>
+  <div class="particles">
+    <span style="--x:5%;--s:6px;--d:14s;--delay:-2s;--c:var(--accent-cyan)"></span>
+    <span style="--x:15%;--s:4px;--d:18s;--delay:-7s;--c:var(--accent-green)"></span>
+    <span style="--x:30%;--s:8px;--d:12s;--delay:-4s;--c:var(--accent-purple)"></span>
+    <span style="--x:50%;--s:5px;--d:20s;--delay:-9s;--c:var(--accent-pink)"></span>
+    <span style="--x:68%;--s:4px;--d:13s;--delay:-3s;--c:var(--accent-green)"></span>
+    <span style="--x:82%;--s:6px;--d:17s;--delay:-6s;--c:var(--accent-gold)"></span>
+    <span style="--x:92%;--s:5px;--d:15s;--delay:-11s;--c:var(--accent-cyan)"></span>
+  </div>
+  <div class="slide-content">
+    <div class="hero-grid">
+      <div>
+        <div class="hero-badge anim slide-down show d1">● LIVE SYSTEM · GRUPO 7 · SC-404</div>
+        <h1 class="hero-title anim fade-up show d2">
+          <span class="gradient-text">Clínica</span><br>
+          <span style="color:#e0f7ff">SaludTotal</span>
+        </h1>
+        <p class="hero-subtitle anim fade-up show d3">Sistema de Gestión de Citas Médicas</p>
+        <div class="hero-meta anim fade-up show d4">
+          <div class="hero-meta-item">
+            <span>CURSO</span>
+            <span>Fundamentos de Diseño de Base de Datos Relacionales</span>
+          </div>
+          <div class="hero-meta-item">
+            <span>UNIVERSIDAD</span>
+            <span>Universidad Fidélitas · 2025</span>
+          </div>
+          <div class="hero-meta-item">
+            <span>ENTREGA</span>
+            <span style="color:var(--accent-gold);font-weight:600">Entrega Final</span>
+          </div>
+        </div>
+        <div class="hero-stats anim fade-up show d5">
+          <div class="hero-stat"><div class="hero-stat-num">12</div><div class="hero-stat-label">Tablas</div></div>
+          <div class="hero-stat"><div class="hero-stat-num">25</div><div class="hero-stat-label">Objetos SQL</div></div>
+          <div class="hero-stat"><div class="hero-stat-num">3FN</div><div class="hero-stat-label">Normalización</div></div>
+        </div>
+      </div>
+      <div class="anim scale-in show d3">
+        <div class="db-visual">
+          <div class="db-ring db-ring-3"></div>
+          <div class="db-ring db-ring-2"></div>
+          <div class="db-ring db-ring-1"></div>
+          <div class="db-gif-circle">
+            <img src="https://media.giphy.com/media/077i6AULCXc0FKTj9s/giphy.gif" alt="database"
+                 onerror="this.style.display='none';this.parentNode.style.background='linear-gradient(135deg,#0a2040,#001a30)';this.parentNode.innerHTML+='<div style=\'display:flex;align-items:center;justify-content:center;height:100%;font-size:8rem;\'>🗄️</div>'">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 2: PROYECTO ══════════════ -->
+<section class="slide" id="slide-2">
+  <div class="slide-bg"></div>
+  <div class="particles">
+    <span style="--x:10%;--s:5px;--d:15s;--delay:-3s;--c:var(--accent-green)"></span>
+    <span style="--x:85%;--s:4px;--d:20s;--delay:-8s;--c:var(--accent-cyan)"></span>
+  </div>
+  <div class="slide-content">
+    <div class="overview-grid">
+      <div>
+        <div class="section-tag anim slide-down show d1">El Proyecto</div>
+        <h2 class="slide-title anim fade-up show d2">
+          <span class="gradient-text">¿Qué resuelve</span><br>
+          <span>este sistema?</span>
+        </h2>
+        <p class="slide-subtitle anim fade-up show d3">Una base de datos robusta para la operación completa de una clínica médica moderna</p>
+        <div class="overview-gif anim scale-in show d4">
+          <img src="https://media.giphy.com/media/f3iwJFOVOwuy7K6FFw/giphy.gif" alt="data flow"
+               onerror="this.parentNode.style.background='linear-gradient(135deg,#051a10,#00ff8c22)';this.style.display='none'">
+        </div>
+      </div>
+      <div class="problem-cards">
+        <div class="problem-card anim fade-right show d3">
+          <div class="problem-icon">🏥</div>
+          <div><div class="problem-title">Gestión de Pacientes</div><div class="problem-desc">Registro centralizado con datos personales, seguros médicos e historial de citas con trazabilidad completa.</div></div>
+        </div>
+        <div class="problem-card anim fade-right show d4">
+          <div class="problem-icon">👨‍⚕️</div>
+          <div><div class="problem-title">Control de Médicos</div><div class="problem-desc">Especialidades, consultorios asignados y disponibilidad para optimizar la agenda de la clínica.</div></div>
+        </div>
+        <div class="problem-card anim fade-right show d5">
+          <div class="problem-icon">📅</div>
+          <div><div class="problem-title">Sistema de Citas</div><div class="problem-desc">Agendamiento, control de estados, diagnósticos automáticos y seguimiento de recetas médicas.</div></div>
+        </div>
+        <div class="problem-card anim fade-right show d6">
+          <div class="problem-icon">⚙️</div>
+          <div><div class="problem-title">Automatización Total</div><div class="problem-desc">Personal administrativo por cargos, triggers de auditoría y 10 stored procedures para automatización.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 3: 12 TABLAS ══════════════ -->
+<section class="slide" id="slide-3">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Diseño de Base de Datos</div>
+    <h2 class="slide-title anim fade-up show d2" style="margin-bottom:6px">Las <span class="gradient-text">12 Tablas</span></h2>
+    <p class="slide-subtitle anim fade-up show d3" style="margin-bottom:16px">Haz clic en una tabla para ver sus atributos</p>
+    <div class="tables-layout anim fade-up show d3">
+      <div>
+        <div class="tables-grid" id="tablesGrid">
+          <div class="table-pill" onclick="showTable('paciente',this)"><span class="dot"></span>Paciente</div>
+          <div class="table-pill" onclick="showTable('medico',this)"><span class="dot" style="background:var(--accent-green)"></span>Medico</div>
+          <div class="table-pill" onclick="showTable('especialidad',this)"><span class="dot" style="background:var(--accent-purple)"></span>Especialidad</div>
+          <div class="table-pill" onclick="showTable('cita',this)"><span class="dot" style="background:var(--accent-pink)"></span>Cita</div>
+          <div class="table-pill" onclick="showTable('consultorio',this)"><span class="dot" style="background:var(--accent-gold)"></span>Consultorio</div>
+          <div class="table-pill" onclick="showTable('diagnostico',this)"><span class="dot"></span>Diagnostico</div>
+          <div class="table-pill" onclick="showTable('receta',this)"><span class="dot" style="background:var(--accent-green)"></span>Receta</div>
+          <div class="table-pill" onclick="showTable('medicamento',this)"><span class="dot" style="background:var(--accent-purple)"></span>Medicamento</div>
+          <div class="table-pill" onclick="showTable('seguro',this)"><span class="dot" style="background:var(--accent-pink)"></span>Seguro_Medico</div>
+          <div class="table-pill" onclick="showTable('empleado',this)"><span class="dot" style="background:var(--accent-gold)"></span>Empleado_Admin.</div>
+          <div class="table-pill" onclick="showTable('cargo',this)"><span class="dot"></span>Cargo</div>
+          <div class="table-pill" onclick="showTable('receta_med',this)"><span class="dot" style="background:var(--accent-green)"></span>Receta_Medicamento</div>
+        </div>
+        <div style="margin-top:13px;padding:12px;background:rgba(0,245,255,0.04);border:1px solid rgba(0,245,255,0.1);border-radius:10px;font-size:0.88rem;color:var(--text-dim)">
+          <span style="color:var(--accent-gold);font-family:Orbitron,sans-serif;font-size:0.65rem">PK</span> Clave Primaria &nbsp;·&nbsp;
+          <span style="color:var(--accent-green);font-family:Orbitron,sans-serif;font-size:0.65rem">FK</span> Clave Foránea
+        </div>
+      </div>
+      <div class="table-detail-panel" id="tableDetail">
+        <div style="text-align:center;padding:50px 0;color:rgba(224,247,255,0.25)">
+          <div style="font-size:3.5rem;margin-bottom:14px">🗃️</div>
+          <div style="font-family:Orbitron,sans-serif;font-size:0.9rem;letter-spacing:2px">Selecciona una tabla</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 4: DER (SVG) ══════════════ -->
+<section class="slide" id="slide-4">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 4 · Instrucción 5</div>
+    <div class="der-layout">
+      <div class="anim fade-left show d2">
+        <h2 class="slide-title" style="margin-bottom:8px">Diagrama <span class="gradient-text">Entidad-Relación</span></h2>
+        <p class="slide-subtitle" style="margin-bottom:12px">12 entidades · relaciones con cardinalidad</p>
+        <div class="der-svg-wrap">
+          <svg viewBox="0 0 680 420" xmlns="http://www.w3.org/2000/svg" font-family="'Space Grotesk', sans-serif">
+            <defs>
+              <marker id="ar" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+                <path d="M0,1 L0,7 L7,4 z" fill="rgba(0,245,255,0.5)"/>
+              </marker>
+              <filter id="glow"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+            </defs>
+
+            <!-- LINES (draw first, behind boxes) -->
+            <!-- Paciente → Cita -->
+            <line x1="160" y1="55" x2="300" y2="148" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-dasharray="5,3"/>
+            <!-- Seguro → Paciente -->
+            <line x1="160" y1="100" x2="160" y2="70" stroke="rgba(0,255,140,0.3)" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <!-- Medico → Cita -->
+            <line x1="160" y1="160" x2="300" y2="165" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-dasharray="5,3"/>
+            <!-- Especialidad → Medico -->
+            <line x1="160" y1="210" x2="160" y2="175" stroke="rgba(168,85,247,0.3)" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <!-- Consultorio → Medico -->
+            <line x1="160" y1="265" x2="160" y2="225" stroke="rgba(168,85,247,0.3)" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <!-- Cita → Diagnostico -->
+            <line x1="440" y1="148" x2="520" y2="90" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-dasharray="5,3"/>
+            <!-- Cita → Receta -->
+            <line x1="440" y1="165" x2="520" y2="210" stroke="rgba(0,245,255,0.35)" stroke-width="1.5" stroke-dasharray="5,3"/>
+            <!-- Receta → RecetaMed -->
+            <line x1="590" y1="225" x2="590" y2="300" stroke="rgba(0,255,140,0.3)" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <!-- Medicamento → RecetaMed -->
+            <line x1="520" y1="310" x2="520" y2="300" stroke="rgba(255,215,0,0.3)" stroke-width="1.5"/>
+            <line x1="520" y1="300" x2="560" y2="318" stroke="rgba(255,215,0,0.3)" stroke-width="1.5"/>
+            <!-- EmpleadoAdmin → Cargo -->
+            <line x1="370" y1="360" x2="370" y2="380" stroke="rgba(255,45,120,0.5)" stroke-width="1.5" stroke-dasharray="5,3"/>
+
+            <!-- CARDINALITY LABELS -->
+            <text x="205" y="92" fill="rgba(0,245,255,0.7)" font-size="11" font-family="Orbitron,sans-serif">1:N</text>
+            <text x="205" y="168" fill="rgba(0,245,255,0.7)" font-size="11" font-family="Orbitron,sans-serif">N:1</text>
+            <text x="460" y="120" fill="rgba(0,245,255,0.7)" font-size="11" font-family="Orbitron,sans-serif">1:1</text>
+            <text x="460" y="202" fill="rgba(0,245,255,0.7)" font-size="11" font-family="Orbitron,sans-serif">1:1</text>
+            <text x="597" y="265" fill="rgba(0,255,140,0.7)" font-size="11" font-family="Orbitron,sans-serif">1:N</text>
+            <text x="330" y="370" fill="rgba(255,45,120,0.8)" font-size="11" font-family="Orbitron,sans-serif">N:1</text>
+
+            <!-- ENTITY: Seguro_Medico (top-left, green) -->
+            <rect x="40" y="20" width="140" height="36" rx="7" fill="rgba(0,30,15,0.9)" stroke="rgba(0,255,140,0.6)" stroke-width="1.5"/>
+            <text x="110" y="43" fill="#00ff8c" font-size="12" font-weight="600" text-anchor="middle">🛡️ Seguro_Medico</text>
+
+            <!-- ENTITY: Paciente -->
+            <rect x="40" y="66" width="140" height="36" rx="7" fill="rgba(0,15,30,0.9)" stroke="rgba(0,245,255,0.7)" stroke-width="1.5"/>
+            <text x="110" y="89" fill="#00f5ff" font-size="12" font-weight="600" text-anchor="middle">👤 Paciente</text>
+
+            <!-- ENTITY: Medico -->
+            <rect x="40" y="140" width="140" height="36" rx="7" fill="rgba(0,15,30,0.9)" stroke="rgba(0,245,255,0.7)" stroke-width="1.5"/>
+            <text x="110" y="163" fill="#00f5ff" font-size="12" font-weight="600" text-anchor="middle">👨‍⚕️ Medico</text>
+
+            <!-- ENTITY: Especialidad -->
+            <rect x="40" y="190" width="140" height="36" rx="7" fill="rgba(20,5,40,0.9)" stroke="rgba(168,85,247,0.5)" stroke-width="1.5"/>
+            <text x="110" y="213" fill="#a855f7" font-size="12" font-weight="600" text-anchor="middle">📋 Especialidad</text>
+
+            <!-- ENTITY: Consultorio -->
+            <rect x="40" y="240" width="140" height="36" rx="7" fill="rgba(20,5,40,0.9)" stroke="rgba(168,85,247,0.5)" stroke-width="1.5"/>
+            <text x="110" y="263" fill="#a855f7" font-size="12" font-weight="600" text-anchor="middle">🏢 Consultorio</text>
+
+            <!-- ENTITY CENTRAL: Cita -->
+            <rect x="290" y="136" width="160" height="46" rx="10" fill="rgba(0,20,40,0.95)" stroke="rgba(0,245,255,1)" stroke-width="2.5" filter="url(#glow)"/>
+            <text x="370" y="165" fill="#00f5ff" font-size="15" font-weight="700" text-anchor="middle">📅 CITA</text>
+
+            <!-- ENTITY: Diagnostico -->
+            <rect x="510" y="62" width="148" height="36" rx="7" fill="rgba(0,15,30,0.9)" stroke="rgba(0,245,255,0.5)" stroke-width="1.5"/>
+            <text x="584" y="85" fill="#00f5ff" font-size="12" font-weight="600" text-anchor="middle">🔬 Diagnostico</text>
+
+            <!-- ENTITY: Receta -->
+            <rect x="510" y="192" width="148" height="36" rx="7" fill="rgba(0,15,30,0.9)" stroke="rgba(0,245,255,0.5)" stroke-width="1.5"/>
+            <text x="584" y="215" fill="#00f5ff" font-size="12" font-weight="600" text-anchor="middle">📝 Receta</text>
+
+            <!-- ENTITY: Medicamento -->
+            <rect x="440" y="275" width="148" height="36" rx="7" fill="rgba(30,20,0,0.9)" stroke="rgba(255,215,0,0.5)" stroke-width="1.5"/>
+            <text x="514" y="298" fill="#ffd700" font-size="12" font-weight="600" text-anchor="middle">💊 Medicamento</text>
+
+            <!-- ENTITY: Receta_Medicamento (join table) -->
+            <rect x="536" y="305" width="130" height="36" rx="7" fill="rgba(0,20,10,0.9)" stroke="rgba(0,255,140,0.4)" stroke-width="1.5" stroke-dasharray="5,3"/>
+            <text x="601" y="328" fill="#00ff8c" font-size="11" font-weight="600" text-anchor="middle">🔗 Receta_Med.</text>
+
+            <!-- ENTITY: Empleado_Admin -->
+            <rect x="250" y="335" width="175" height="36" rx="7" fill="rgba(30,0,10,0.9)" stroke="rgba(255,45,120,0.6)" stroke-width="1.5"/>
+            <text x="338" y="358" fill="#ff2d78" font-size="12" font-weight="600" text-anchor="middle">👔 Empleado_Admin.</text>
+
+            <!-- ENTITY: Cargo (new 3FN) -->
+            <rect x="280" y="386" width="115" height="36" rx="7" fill="rgba(30,0,10,0.95)" stroke="rgba(255,45,120,0.8)" stroke-width="2"/>
+            <text x="338" y="409" fill="#ff2d78" font-size="12" font-weight="700" text-anchor="middle">🏷️ Cargo ★</text>
+
+            <!-- Legend -->
+            <rect x="38" y="300" width="180" height="78" rx="8" fill="rgba(0,0,15,0.7)" stroke="rgba(0,245,255,0.1)" stroke-width="1"/>
+            <text x="48" y="318" fill="rgba(0,245,255,0.7)" font-size="10" font-family="Orbitron,sans-serif">LEYENDA</text>
+            <rect x="48" y="326" width="26" height="14" rx="3" fill="none" stroke="rgba(0,245,255,0.7)" stroke-width="1.5"/>
+            <text x="82" y="338" fill="rgba(224,247,255,0.65)" font-size="10">Entidad fuerte</text>
+            <rect x="48" y="347" width="26" height="14" rx="3" fill="none" stroke="rgba(255,45,120,0.7)" stroke-width="2"/>
+            <text x="82" y="359" fill="rgba(224,247,255,0.65)" font-size="10">Entidad nueva (3FN)</text>
+            <line x1="48" y1="372" x2="74" y2="372" stroke="rgba(0,245,255,0.4)" stroke-width="1.5" stroke-dasharray="4,3"/>
+            <text x="82" y="376" fill="rgba(224,247,255,0.65)" font-size="10">Relación</text>
+          </svg>
+        </div>
+      </div>
+      <div class="der-info anim fade-right show d3">
+        <div style="font-family:Orbitron,sans-serif;font-size:0.75rem;color:var(--accent-cyan);letter-spacing:2px;margin-bottom:12px">RELACIONES CLAVE</div>
+        <div class="rel-card">
+          <div class="rel-name">Paciente → Cita</div>
+          <div class="rel-desc">Un paciente puede tener múltiples citas a lo largo del tiempo.</div>
+          <div class="rel-card-pill">1:N (uno a muchos)</div>
+        </div>
+        <div class="rel-card">
+          <div class="rel-name">Medico → Cita</div>
+          <div class="rel-desc">Un médico atiende muchas citas; cada cita tiene exactamente un médico.</div>
+          <div class="rel-card-pill">N:1 (muchos a uno)</div>
+        </div>
+        <div class="rel-card">
+          <div class="rel-name">Cita → Receta / Diagnóstico</div>
+          <div class="rel-desc">De una cita puede surgir un diagnóstico y una receta médica.</div>
+          <div class="rel-card-pill">1:1</div>
+        </div>
+        <div class="rel-card">
+          <div class="rel-name">Receta ↔ Medicamento</div>
+          <div class="rel-desc">Relación N:M resuelta con la tabla intermedia Receta_Medicamento.</div>
+          <div class="rel-card-pill">N:M → tabla intermedia</div>
+        </div>
+        <div class="rel-card" style="border-color:rgba(255,45,120,0.4);background:rgba(255,45,120,0.06)">
+          <div class="rel-name" style="color:var(--accent-pink)">Empleado_Admin. → Cargo ★</div>
+          <div class="rel-desc">Cada empleado tiene un cargo del catálogo Cargo (corrección 3FN).</div>
+          <div class="rel-card-pill" style="color:var(--accent-pink)">N:1 · nueva entidad</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 5: NORMALIZACIÓN ══════════════ -->
+<section class="slide" id="slide-5">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 5 · Corrección</div>
+    <div class="norm-grid">
+      <div class="anim fade-left show d2">
+        <h2 class="slide-title" style="margin-bottom:8px">Normalización a <span class="gradient-text">3FN</span></h2>
+        <p class="slide-subtitle" style="margin-bottom:24px">Eliminación de redundancias y dependencias transitivas</p>
+        <div class="norm-steps">
+          <div class="norm-step fn1">
+            <div class="norm-dot">1FN</div>
+            <div class="norm-step-title">Primera Forma Normal</div>
+            <div class="norm-step-desc">Todos los atributos contienen valores atómicos. No hay grupos repetitivos ni celdas con múltiples valores.</div>
+          </div>
+          <div class="norm-step fn2">
+            <div class="norm-dot">2FN</div>
+            <div class="norm-step-title">Segunda Forma Normal</div>
+            <div class="norm-step-desc">Cumple 1FN y todos los atributos no clave dependen completamente de la clave primaria completa.</div>
+          </div>
+          <div class="norm-step fn3">
+            <div class="norm-dot">3FN</div>
+            <div class="norm-step-title">Tercera Forma Normal</div>
+            <div class="norm-step-desc">Cumple 2FN y no existen dependencias transitivas: ningún atributo no clave depende de otro no clave.</div>
+          </div>
+        </div>
+      </div>
+      <div class="anim fade-right show d3">
+        <div class="cargo-highlight">
+          <div class="cargo-title">🔑 Extracción de la entidad Cargo</div>
+          <div class="cargo-ba">
+            <div class="cargo-before">
+              <div class="cargo-label">❌ ANTES — violaba 3FN</div>
+              Empleado_Administrativo(<br>
+              &nbsp;&nbsp;id_empleado,<br>
+              &nbsp;&nbsp;nombre,<br>
+              &nbsp;&nbsp;<span>cargo VARCHAR(100),</span><br>
+              &nbsp;&nbsp;telefono...)
+            </div>
+            <div class="cargo-arrow">→</div>
+            <div class="cargo-after">
+              <div class="cargo-label">✅ DESPUÉS — cumple 3FN</div>
+              Empleado_Administrativo(<br>
+              &nbsp;&nbsp;id_empleado,<br>
+              &nbsp;&nbsp;nombre,<br>
+              &nbsp;&nbsp;<span>id_cargo (FK),</span><br>
+              &nbsp;&nbsp;telefono...)<br><br>
+              <span>Cargo(</span><br>
+              &nbsp;&nbsp;<span style="color:var(--accent-gold)">id_cargo PK,</span><br>
+              &nbsp;&nbsp;nombre_cargo)
+            </div>
+          </div>
+          <div class="cargo-reason">
+            El nombre del cargo <strong>no depende del empleado</strong> sino de un concepto independiente — eso es una dependencia transitiva. Extraerlo a la tabla Cargo <strong>elimina la redundancia</strong> y centraliza los cargos como catálogo reutilizable.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 6: MODELO RELACIONAL ══════════════ -->
+<section class="slide" id="slide-6">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 5 · Modelo</div>
+    <h2 class="slide-title anim fade-up show d2" style="margin-bottom:6px">Modelo <span class="gradient-text">Relacional</span></h2>
+    <p class="slide-subtitle anim fade-up show d3" style="margin-bottom:16px"><span style="color:var(--accent-gold)">PK</span> = clave primaria · <span style="color:var(--accent-green)">FK</span> = clave foránea</p>
+    <div class="modelo-layout anim fade-up show d3">
+      <div class="modelo-col">
+        <div class="modelo-table"><div class="modelo-table-header">Paciente</div><div class="modelo-table-body"><span class="pk-field">id_paciente PK</span>, nombre, apellido1, apellido2, cedula, fecha_nacimiento, telefono, correo, <span class="fk-field">id_seguro FK</span></div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Medico</div><div class="modelo-table-body"><span class="pk-field">id_medico PK</span>, nombre, apellido1, cedula, telefono, correo, <span class="fk-field">id_especialidad FK</span>, <span class="fk-field">id_consultorio FK</span></div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Especialidad</div><div class="modelo-table-body"><span class="pk-field">id_especialidad PK</span>, nombre_especialidad, descripcion</div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Cita</div><div class="modelo-table-body"><span class="pk-field">id_cita PK</span>, fecha_cita, hora_cita, motivo, estado, <span class="fk-field">id_paciente FK</span>, <span class="fk-field">id_medico FK</span></div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Consultorio</div><div class="modelo-table-body"><span class="pk-field">id_consultorio PK</span>, numero_consultorio, piso, descripcion</div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Seguro_Medico</div><div class="modelo-table-body"><span class="pk-field">id_seguro PK</span>, nombre_seguro, cobertura, activo</div></div>
+      </div>
+      <div class="modelo-col">
+        <div class="modelo-table"><div class="modelo-table-header">Diagnostico</div><div class="modelo-table-body"><span class="pk-field">id_diagnostico PK</span>, descripcion, codigo_cie, <span class="fk-field">id_cita FK</span></div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Receta</div><div class="modelo-table-body"><span class="pk-field">id_receta PK</span>, fecha_emision, indicaciones, <span class="fk-field">id_cita FK</span></div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Medicamento</div><div class="modelo-table-body"><span class="pk-field">id_medicamento PK</span>, nombre_medicamento, principio_activo, presentacion, stock</div></div>
+        <div class="modelo-table"><div class="modelo-table-header">Receta_Medicamento <span style="font-size:0.7rem;color:var(--text-dim)">(tabla intermedia)</span></div><div class="modelo-table-body"><span class="fk-field">id_receta FK</span>, <span class="fk-field">id_medicamento FK</span>, dosis, frecuencia, duracion</div></div>
+        <div class="modelo-table" style="border-color:rgba(255,45,120,0.35)"><div class="modelo-table-header" style="background:rgba(255,45,120,0.1);color:var(--accent-pink)">Empleado_Administrativo</div><div class="modelo-table-body"><span class="pk-field">id_empleado PK</span>, nombre, apellido1, cedula, <span class="fk-field">id_cargo FK</span>, telefono, correo, activo</div></div>
+        <div class="modelo-table" style="border-color:rgba(255,45,120,0.4)"><div class="modelo-table-header" style="background:rgba(255,45,120,0.08);color:var(--accent-pink)">Cargo <span style="font-size:0.68rem;color:rgba(255,45,120,0.6)">★ nueva — 3FN</span></div><div class="modelo-table-body"><span class="pk-field">id_cargo PK</span>, nombre_cargo</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 7: STORED PROCEDURES ══════════════ -->
+<section class="slide" id="slide-7">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 8</div>
+    <div class="sp-layout">
+      <div class="anim fade-left show d2">
+        <h2 class="slide-title" style="margin-bottom:6px">Stored <span class="gradient-text">Procedures</span></h2>
+        <p class="slide-subtitle" style="margin-bottom:14px">10 procedimientos almacenados</p>
+        <div class="sp-list" id="spList">
+          <div class="sp-item active" onclick="showSP(0)"><div class="sp-num">01</div><div><div class="sp-name">sp_AgendarCita</div><div class="sp-action">Registrar nueva cita con validaciones</div></div></div>
+          <div class="sp-item" onclick="showSP(1)"><div class="sp-num">02</div><div><div class="sp-name">sp_CancelarCita</div><div class="sp-action">Cancelar cita y registrar motivo</div></div></div>
+          <div class="sp-item" onclick="showSP(2)"><div class="sp-num">03</div><div><div class="sp-name">sp_RegistrarPaciente</div><div class="sp-action">Alta de nuevo paciente en el sistema</div></div></div>
+          <div class="sp-item" onclick="showSP(3)"><div class="sp-num">04</div><div><div class="sp-name">sp_ActualizarEstadoCita</div><div class="sp-action">Cambiar estado de una cita</div></div></div>
+          <div class="sp-item" onclick="showSP(4)"><div class="sp-num">05</div><div><div class="sp-name">sp_GenerarReceta</div><div class="sp-action">Crear receta médica vinculada a cita</div></div></div>
+          <div class="sp-item" onclick="showSP(5)"><div class="sp-num">06</div><div><div class="sp-name">sp_AgregarDiagnostico</div><div class="sp-action">Registrar diagnóstico tras la cita</div></div></div>
+          <div class="sp-item" onclick="showSP(6)"><div class="sp-num">07</div><div><div class="sp-name">sp_RegistrarEmpleado</div><div class="sp-action">Alta de empleado administrativo</div></div></div>
+          <div class="sp-item" onclick="showSP(7)"><div class="sp-num">08</div><div><div class="sp-name">sp_ActualizarMedicamento</div><div class="sp-action">Modificar datos de medicamento</div></div></div>
+          <div class="sp-item" onclick="showSP(8)"><div class="sp-num">09</div><div><div class="sp-name">sp_ConsultarHistorial</div><div class="sp-action">Historial completo de un paciente</div></div></div>
+          <div class="sp-item" onclick="showSP(9)"><div class="sp-num">10</div><div><div class="sp-name">sp_ReporteCitas</div><div class="sp-action">Reporte de citas por período</div></div></div>
+        </div>
+      </div>
+      <div class="sp-detail anim fade-right show d3">
+        <div class="sp-detail-title" id="spDetailTitle">sp_AgendarCita</div>
+        <div class="sp-detail-desc" id="spDetailDesc">Registra una nueva cita verificando que el médico y el consultorio estén disponibles en la fecha y hora indicada. Inserta en la tabla Cita con estado Pendiente.</div>
+        <div class="sp-detail-code" id="spDetailCode">EXEC sp_AgendarCita
+  @id_paciente = 5,
+  @id_medico   = 3,
+  @fecha_cita  = '2025-06-15',
+  @hora_cita   = '10:00',
+  @motivo      = 'Control general';</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 8: FUNCIONES ══════════════ -->
+<section class="slide" id="slide-8">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 9</div>
+    <h2 class="slide-title anim fade-up show d2" style="margin-bottom:6px">Funciones <span class="gradient-text">Escalares</span></h2>
+    <p class="slide-subtitle anim fade-up show d3" style="margin-bottom:18px">5 funciones que retornan un único valor calculado</p>
+    <div class="fn-cards anim fade-up show d3">
+      <div class="fn-card d1"><div class="fn-icon">🎂</div><div class="fn-name">fn_CalcularEdad</div><div class="fn-desc">Calcula la edad de un paciente a partir de su fecha de nacimiento usando DATEDIFF.</div></div>
+      <div class="fn-card d2"><div class="fn-icon">📊</div><div class="fn-name">fn_TotalCitas­Paciente</div><div class="fn-desc">Retorna el número total de citas que ha tenido un paciente en el sistema.</div></div>
+      <div class="fn-card d3"><div class="fn-icon">✅</div><div class="fn-name">fn_Medico­Disponible</div><div class="fn-desc">Verifica si un médico está disponible en una fecha y hora (1 = sí, 0 = no).</div></div>
+      <div class="fn-card d4"><div class="fn-icon">💊</div><div class="fn-name">fn_Medicamentos­Receta</div><div class="fn-desc">Cuenta cuántos medicamentos tiene asociados una receta médica específica.</div></div>
+      <div class="fn-card d5"><div class="fn-icon">🔢</div><div class="fn-name">fn_Dias­Transcurridos</div><div class="fn-desc">Calcula los días transcurridos desde la última cita de un paciente hasta hoy.</div></div>
+    </div>
+    <div class="fn-code-block anim fade-up show d6">
+      <div class="fn-gif-box">
+        <img src="https://media.giphy.com/media/xT9IgzoKnwFNmISR8I/giphy.gif" alt="robot code"
+             onerror="this.parentNode.style.background='linear-gradient(135deg,#1a0a00,#ffd70022)';this.style.display='none';this.parentNode.innerHTML='<div style=\'font-size:6rem;display:flex;align-items:center;justify-content:center;height:100%\'>🤖</div>'">
+      </div>
+      <div class="fn-code">-- Ejemplo de uso:
+SELECT dbo.fn_CalcularEdad('1990-03-15');
+<span style="color:var(--accent-gold)">-- Resultado: 35</span>
+
+SELECT dbo.fn_MedicoDisponible(3, '2025-06-15', '10:00');
+<span style="color:var(--accent-gold)">-- Resultado: 1 (disponible)</span>
+
+SELECT dbo.fn_TotalCitasPaciente(5);
+<span style="color:var(--accent-gold)">-- Resultado: 12</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 9: VISTAS ══════════════ -->
+<section class="slide" id="slide-9">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 10</div>
+    <div class="vistas-layout">
+      <div class="anim fade-left show d2">
+        <h2 class="slide-title" style="margin-bottom:6px">Vistas <span class="gradient-text">Multi-tabla</span></h2>
+        <p class="slide-subtitle" style="margin-bottom:18px">5 vistas que combinan múltiples tablas</p>
+        <div class="vista-cards">
+          <div class="vista-card"><div class="vista-card-header"><span class="vista-prefix">vw_</span>CitasCompletasPaciente</div><div class="vista-card-body">Citas con paciente, médico, especialidad, consultorio y estado. JOIN de 5 tablas.</div></div>
+          <div class="vista-card"><div class="vista-card-header"><span class="vista-prefix">vw_</span>HistorialMedico</div><div class="vista-card-body">Historial completo por paciente: citas, diagnósticos con código CIE y recetas.</div></div>
+          <div class="vista-card"><div class="vista-card-header"><span class="vista-prefix">vw_</span>RecetasMedicamentos</div><div class="vista-card-body">Recetas con medicamentos, dosis, frecuencia, presentación y stock disponible.</div></div>
+          <div class="vista-card"><div class="vista-card-header"><span class="vista-prefix">vw_</span>MedicoEspecialidad</div><div class="vista-card-body">Médicos activos con su especialidad y consultorio asignado.</div></div>
+          <div class="vista-card"><div class="vista-card-header"><span class="vista-prefix">vw_</span>EmpleadosCargo</div><div class="vista-card-body">Personal administrativo con nombre del cargo del catálogo Cargo (refleja corrección 3FN).</div></div>
+        </div>
+      </div>
+      <div class="vistas-right anim fade-right show d3">
+        <div class="db-anim-box">
+          <div class="db-anim-rings">
+            <span style="width:160px;height:160px;animation-duration:14s"></span>
+            <span style="width:200px;height:200px;animation-duration:22s;animation-direction:reverse;border-color:rgba(0,255,140,0.12)"></span>
+            <span style="width:240px;height:240px;animation-duration:35s;border-color:rgba(168,85,247,0.08)"></span>
+          </div>
+          <div class="db-anim-inner">🔍</div>
+        </div>
+        <div class="vistas-features">
+          <div style="font-family:Orbitron,sans-serif;font-size:0.72rem;color:var(--accent-cyan);letter-spacing:2px;margin-bottom:6px">CARACTERÍSTICAS</div>
+          <div class="vista-feature"><div class="vista-feature-dot"></div>Prefijo <strong style="color:var(--accent-cyan)">vw_</strong> en todos los nombres</div>
+          <div class="vista-feature"><div class="vista-feature-dot" style="background:var(--accent-green)"></div>Mínimo 3 tablas por vista</div>
+          <div class="vista-feature"><div class="vista-feature-dot" style="background:var(--accent-purple)"></div>JOINs optimizados con alias</div>
+          <div class="vista-feature"><div class="vista-feature-dot" style="background:var(--accent-gold)"></div>Columnas con alias descriptivos</div>
+          <div class="vista-feature"><div class="vista-feature-dot" style="background:var(--accent-pink)"></div>Listas para reportes y consultas</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 10: TRIGGERS ══════════════ -->
+<section class="slide" id="slide-10">
+  <div class="slide-bg"></div>
+  <div class="slide-content">
+    <div class="section-tag anim slide-down show d1">Instrucción 11</div>
+    <div class="trigger-layout">
+      <div class="anim fade-left show d2">
+        <h2 class="slide-title" style="margin-bottom:6px"><span class="gradient-text">Triggers</span></h2>
+        <p class="slide-subtitle" style="margin-bottom:14px">5 disparadores automáticos</p>
+        <div class="trigger-timeline">
+          <div class="trigger-item"><div class="trigger-name">tr_ValidarCita</div><div class="trigger-desc">Antes de insertar una cita, valida que el médico esté activo y el horario no esté ocupado.</div><div class="trigger-event">BEFORE INSERT · Cita</div></div>
+          <div class="trigger-item"><div class="trigger-name">tr_LogCambioEstadoCita</div><div class="trigger-desc">Registra en bitácora cada cambio de estado con fecha, usuario y valores anterior/nuevo.</div><div class="trigger-event">AFTER UPDATE · Cita</div></div>
+          <div class="trigger-item"><div class="trigger-name">tr_ActualizarStock</div><div class="trigger-desc">Al agregar un medicamento a una receta, descuenta automáticamente el stock disponible.</div><div class="trigger-event">AFTER INSERT · Receta_Medicamento</div></div>
+          <div class="trigger-item"><div class="trigger-name">tr_ProtegerEliminarPaciente</div><div class="trigger-desc">Impide eliminar un paciente si tiene citas registradas (integridad referencial).</div><div class="trigger-event">BEFORE DELETE · Paciente</div></div>
+          <div class="trigger-item" style="margin-bottom:0"><div class="trigger-name">tr_AuditarEmpleado</div><div class="trigger-desc">Registra en tabla de auditoría cualquier modificación al registro de un empleado.</div><div class="trigger-event">AFTER UPDATE · Empleado_Administrativo</div></div>
+        </div>
+      </div>
+      <div class="trigger-right anim fade-right show d3">
+        <div class="trigger-gif">
+          <img src="https://media.giphy.com/media/ZVik7pBtu9dNS/giphy.gif" alt="automation"
+               onerror="this.parentNode.style.background='linear-gradient(135deg,#200010,#ff2d7822)';this.style.display='none';this.parentNode.innerHTML='<div style=\'font-size:7rem;display:flex;align-items:center;justify-content:center;height:100%\'>⚡</div>'">
+        </div>
+        <div class="trigger-stats">
+          <div class="trigger-stat-row"><div class="trigger-stat-icon">⚡</div><div class="trigger-stat-text"><strong>Automatización total</strong>Sin intervención manual en auditoría</div></div>
+          <div class="trigger-stat-row"><div class="trigger-stat-icon">🔒</div><div class="trigger-stat-text"><strong>Integridad garantizada</strong>Validaciones antes de cada operación</div></div>
+          <div class="trigger-stat-row"><div class="trigger-stat-icon">📋</div><div class="trigger-stat-text"><strong>Prefijo tr_</strong>Nombrado consistente con el estándar</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════════ SLIDE 11: CONCLUSIÓN ══════════════ -->
+<section class="slide" id="slide-11">
+  <div class="slide-bg"></div>
+  <div class="particles">
+    <span style="--x:8%;--s:6px;--d:14s;--delay:-1s;--c:var(--accent-cyan)"></span>
+    <span style="--x:22%;--s:5px;--d:18s;--delay:-5s;--c:var(--accent-green)"></span>
+    <span style="--x:38%;--s:8px;--d:12s;--delay:-9s;--c:var(--accent-gold)"></span>
+    <span style="--x:55%;--s:5px;--d:20s;--delay:-3s;--c:var(--accent-pink)"></span>
+    <span style="--x:70%;--s:6px;--d:16s;--delay:-7s;--c:var(--accent-purple)"></span>
+    <span style="--x:88%;--s:4px;--d:22s;--delay:-11s;--c:var(--accent-green)"></span>
+  </div>
+  <div class="slide-content">
+    <div class="conclusion-wrap">
+      <div class="conclusion-gif anim scale-in show d1">
+        <img src="https://media.giphy.com/media/g9582DNuQppxC/giphy.gif" alt="celebration"
+             onerror="this.parentNode.innerHTML='<div style=\'font-size:5rem;display:flex;align-items:center;justify-content:center;height:100%\'>🎉</div>'">
+      </div>
+      <div class="section-tag anim slide-down show d1">Conclusión · Grupo 7</div>
+      <h2 class="conclusion-title anim fade-up show d2"><span class="gradient-text">Misión</span> <span>Cumplida ✓</span></h2>
+      <p class="conclusion-sub anim fade-up show d3">Sistema completo, normalizado y funcional para Clínica SaludTotal</p>
+      <div class="c-stats anim fade-up show d4">
+        <div class="c-stat"><div class="c-num" data-target="12">0</div><div class="c-label">Tablas</div></div>
+        <div class="c-stat"><div class="c-num" data-target="10">0</div><div class="c-label">Stored Procedures</div></div>
+        <div class="c-stat"><div class="c-num" data-target="5">0</div><div class="c-label">Funciones</div></div>
+        <div class="c-stat"><div class="c-num" data-target="5">0</div><div class="c-label">Vistas</div></div>
+        <div class="c-stat"><div class="c-num" data-target="5">0</div><div class="c-label">Triggers</div></div>
+      </div>
+      <div class="c-team anim scale-in show d5">
+        <div class="c-team-logo">🏥</div>
+        <div class="c-team-info">
+          <div class="c-team-name">GRUPO 7 · SC-404</div>
+          <div class="c-team-detail">Fundamentos de Diseño de Base de Datos Relacionales<br>Universidad Fidélitas · 2025 · <span style="color:var(--accent-cyan)">Entrega Final</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div><!-- /presentation -->
+
+<script>
+// ─── SLIDE ENGINE ───
+let currentSlide = 0;
+const slides = document.querySelectorAll('.slide');
+const TOTAL = slides.length;
+
+function goToSlide(n) {
+  if (n < 0 || n >= TOTAL) return;
+  slides[currentSlide].classList.remove('active');
+  slides[currentSlide].classList.add('exit-left');
+  setTimeout(() => slides[currentSlide].classList.remove('exit-left'), 650);
+  currentSlide = n;
+  slides[currentSlide].classList.add('active');
+  updateNav();
+  triggerAnims(slides[currentSlide]);
+  if (n === 10) startCounters();
+}
+
+function updateNav() {
+  document.querySelectorAll('.nav-dot').forEach((d,i) => d.classList.toggle('active', i === currentSlide));
+  document.getElementById('slideCounter').textContent = `${currentSlide+1} / ${TOTAL}`;
+  document.getElementById('progressBar').style.width = `${((currentSlide+1)/TOTAL)*100}%`;
+}
+
+function triggerAnims(el) {
+  el.querySelectorAll('.anim').forEach(e => { e.classList.remove('show'); void e.offsetWidth; e.classList.add('show'); });
+}
+
+document.addEventListener('keydown', e => {
+  if (['ArrowRight','ArrowDown',' '].includes(e.key)) { e.preventDefault(); goToSlide(currentSlide+1); }
+  if (['ArrowLeft','ArrowUp'].includes(e.key)) { e.preventDefault(); goToSlide(currentSlide-1); }
+  if (e.key === 'Home') goToSlide(0);
+  if (e.key === 'End') goToSlide(TOTAL-1);
+});
+
+// ─── TABLE DATA ───
+const TD = {
+  paciente:{name:'👤 Paciente',desc:'Datos personales de los pacientes registrados en la clínica.',fields:[{n:'id_paciente',t:'INT',k:'pk'},{n:'nombre',t:'VARCHAR(100)',k:''},{n:'apellido1',t:'VARCHAR(100)',k:''},{n:'apellido2',t:'VARCHAR(100)',k:''},{n:'cedula',t:'VARCHAR(20)',k:''},{n:'fecha_nacimiento',t:'DATE',k:''},{n:'telefono',t:'VARCHAR(20)',k:''},{n:'correo',t:'VARCHAR(100)',k:''},{n:'id_seguro',t:'INT',k:'fk'}]},
+  medico:{name:'👨‍⚕️ Medico',desc:'Médicos que atienden en la clínica con especialidad y consultorio asignado.',fields:[{n:'id_medico',t:'INT',k:'pk'},{n:'nombre',t:'VARCHAR(100)',k:''},{n:'apellido1',t:'VARCHAR(100)',k:''},{n:'cedula',t:'VARCHAR(20)',k:''},{n:'telefono',t:'VARCHAR(20)',k:''},{n:'correo',t:'VARCHAR(100)',k:''},{n:'id_especialidad',t:'INT',k:'fk'},{n:'id_consultorio',t:'INT',k:'fk'}]},
+  especialidad:{name:'📋 Especialidad',desc:'Catálogo de especialidades médicas disponibles.',fields:[{n:'id_especialidad',t:'INT',k:'pk'},{n:'nombre_especialidad',t:'VARCHAR(100)',k:''},{n:'descripcion',t:'TEXT',k:''}]},
+  cita:{name:'📅 Cita',desc:'Tabla central. Conecta un paciente con un médico en fecha y hora específica.',fields:[{n:'id_cita',t:'INT',k:'pk'},{n:'fecha_cita',t:'DATE',k:''},{n:'hora_cita',t:'TIME',k:''},{n:'motivo',t:'VARCHAR(255)',k:''},{n:'estado',t:'VARCHAR(50)',k:''},{n:'id_paciente',t:'INT',k:'fk'},{n:'id_medico',t:'INT',k:'fk'}]},
+  consultorio:{name:'🏢 Consultorio',desc:'Consultorios físicos donde se realizan las citas médicas.',fields:[{n:'id_consultorio',t:'INT',k:'pk'},{n:'numero_consultorio',t:'VARCHAR(10)',k:''},{n:'piso',t:'INT',k:''},{n:'descripcion',t:'VARCHAR(200)',k:''}]},
+  diagnostico:{name:'🔬 Diagnostico',desc:'Diagnósticos médicos emitidos tras cada cita con código CIE.',fields:[{n:'id_diagnostico',t:'INT',k:'pk'},{n:'descripcion',t:'TEXT',k:''},{n:'codigo_cie',t:'VARCHAR(20)',k:''},{n:'id_cita',t:'INT',k:'fk'}]},
+  receta:{name:'📝 Receta',desc:'Recetas médicas emitidas en una cita con múltiples medicamentos.',fields:[{n:'id_receta',t:'INT',k:'pk'},{n:'fecha_emision',t:'DATE',k:''},{n:'indicaciones',t:'TEXT',k:''},{n:'id_cita',t:'INT',k:'fk'}]},
+  medicamento:{name:'💊 Medicamento',desc:'Catálogo de medicamentos con control de stock en farmacia.',fields:[{n:'id_medicamento',t:'INT',k:'pk'},{n:'nombre_medicamento',t:'VARCHAR(200)',k:''},{n:'principio_activo',t:'VARCHAR(200)',k:''},{n:'presentacion',t:'VARCHAR(100)',k:''},{n:'stock',t:'INT',k:''}]},
+  seguro:{name:'🛡️ Seguro_Medico',desc:'Seguros médicos aceptados por la clínica con información de cobertura.',fields:[{n:'id_seguro',t:'INT',k:'pk'},{n:'nombre_seguro',t:'VARCHAR(150)',k:''},{n:'cobertura',t:'VARCHAR(255)',k:''},{n:'activo',t:'BIT',k:''}]},
+  empleado:{name:'👔 Empleado_Administrativo',desc:'Personal administrativo. El cargo se referencia desde la tabla Cargo (3FN).',fields:[{n:'id_empleado',t:'INT',k:'pk'},{n:'nombre',t:'VARCHAR(100)',k:''},{n:'apellido1',t:'VARCHAR(100)',k:''},{n:'cedula',t:'VARCHAR(20)',k:''},{n:'id_cargo',t:'INT',k:'fk'},{n:'telefono',t:'VARCHAR(20)',k:''},{n:'correo',t:'VARCHAR(100)',k:''},{n:'activo',t:'BIT',k:''}]},
+  cargo:{name:'🏷️ Cargo ★',desc:'Nueva tabla extraída de Empleado_Administrativo para cumplir 3FN.',fields:[{n:'id_cargo',t:'INT',k:'pk'},{n:'nombre_cargo',t:'VARCHAR(100)',k:''}]},
+  receta_med:{name:'🔗 Receta_Medicamento',desc:'Tabla intermedia que resuelve la relación N:M entre Receta y Medicamento.',fields:[{n:'id_receta',t:'INT',k:'fk'},{n:'id_medicamento',t:'INT',k:'fk'},{n:'dosis',t:'VARCHAR(100)',k:''},{n:'frecuencia',t:'VARCHAR(100)',k:''},{n:'duracion',t:'VARCHAR(50)',k:''}]}
+};
+
+function showTable(key, el) {
+  const t = TD[key]; if (!t) return;
+  document.querySelectorAll('.table-pill').forEach(p => p.classList.remove('selected'));
+  el.classList.add('selected');
+  const fh = t.fields.map(f => `<div class="field-item ${f.k}">${f.k?`<span class="field-badge ${f.k}">${f.k.toUpperCase()}</span>`:'<span style="width:30px"></span>'}<span>${f.n}</span><span class="field-type">${f.t}</span></div>`).join('');
+  document.getElementById('tableDetail').innerHTML = `<div class="table-detail-name">${t.name}</div><div class="table-detail-desc">${t.desc}</div><div class="field-list">${fh}</div>`;
+}
+
+// ─── SP DATA ───
+const SP = [
+  {n:'sp_AgendarCita',d:'Registra una nueva cita verificando disponibilidad del médico. Inserta en Cita con estado Pendiente.',c:'EXEC sp_AgendarCita\n  @id_paciente = 5,\n  @id_medico   = 3,\n  @fecha_cita  = \'2025-06-15\',\n  @hora_cita   = \'10:00\',\n  @motivo      = \'Control general\';'},
+  {n:'sp_CancelarCita',d:'Cancela una cita existente actualizando su estado a Cancelada y registrando el motivo.',c:'EXEC sp_CancelarCita\n  @id_cita = 42,\n  @motivo  = \'Paciente no se presentó\';'},
+  {n:'sp_RegistrarPaciente',d:'Da de alta un nuevo paciente validando que la cédula no esté duplicada.',c:'EXEC sp_RegistrarPaciente\n  @nombre    = \'María\',\n  @apellido1 = \'González\',\n  @cedula    = \'1-2345-6789\',\n  @id_seguro = 2;'},
+  {n:'sp_ActualizarEstadoCita',d:'Modifica el estado de una cita (Pendiente → Completada / Cancelada) y activa el trigger de auditoría.',c:'EXEC sp_ActualizarEstadoCita\n  @id_cita       = 15,\n  @nuevo_estado  = \'Completada\';'},
+  {n:'sp_GenerarReceta',d:'Crea una nueva receta médica asociada a una cita con las indicaciones del médico.',c:'EXEC sp_GenerarReceta\n  @id_cita      = 15,\n  @indicaciones = \'Tomar con alimentos\';'},
+  {n:'sp_AgregarDiagnostico',d:'Registra el diagnóstico de una cita completada con su código CIE-10.',c:'EXEC sp_AgregarDiagnostico\n  @id_cita     = 15,\n  @descripcion = \'Infección respiratoria alta\',\n  @codigo_cie  = \'J06.9\';'},
+  {n:'sp_RegistrarEmpleado',d:'Crea un nuevo empleado administrativo asignándole un cargo del catálogo Cargo.',c:'EXEC sp_RegistrarEmpleado\n  @nombre    = \'Carlos\',\n  @cedula    = \'2-3456-7890\',\n  @id_cargo  = 3,\n  @correo    = \'carlos@clinica.com\';'},
+  {n:'sp_ActualizarMedicamento',d:'Actualiza datos de un medicamento existente en el catálogo, incluido stock.',c:'EXEC sp_ActualizarMedicamento\n  @id_medicamento = 7,\n  @stock_nuevo    = 150,\n  @presentacion   = \'Tableta 500mg\';'},
+  {n:'sp_ConsultarHistorial',d:'Retorna el historial clínico completo de un paciente: citas, diagnósticos y recetas.',c:'EXEC sp_ConsultarHistorial\n  @id_paciente = 5;\n-- Retorna: citas, diagnósticos,\n-- recetas y medicamentos'},
+  {n:'sp_ReporteCitas',d:'Genera un reporte de citas en un rango de fechas, agrupadas por médico y estado.',c:'EXEC sp_ReporteCitas\n  @fecha_inicio = \'2025-06-01\',\n  @fecha_fin    = \'2025-06-30\',\n  @id_medico    = NULL; -- todos'}
+];
+
+function showSP(i) {
+  document.querySelectorAll('.sp-item').forEach((el,j) => el.classList.toggle('active', j===i));
+  document.getElementById('spDetailTitle').textContent = SP[i].n;
+  document.getElementById('spDetailDesc').textContent  = SP[i].d;
+  document.getElementById('spDetailCode').textContent  = SP[i].c;
+}
+
+// ─── COUNTERS ───
+function startCounters() {
+  document.querySelectorAll('.c-num').forEach(el => {
+    const target = +el.dataset.target, dur = 1800, start = performance.now();
+    (function upd(now) {
+      const p = Math.min((now-start)/dur,1);
+      el.textContent = Math.floor((1-Math.pow(1-p,3))*target);
+      if(p<1) requestAnimationFrame(upd);
+    })(start);
+  });
+}
+
+// init
+triggerAnims(slides[0]);
+</script>
+</body>
+</html>
